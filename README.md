@@ -209,6 +209,8 @@ The extension parses the scanned PHP files and never executes them. What it read
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
+The Lufox icon at `Resources/Public/Icons/Extension.svg` is distributed under the license of the extension, MIT. Lufox and its logo are trademarks of Lufox Digital GmbH; the license grants no trademark rights.
+
 Documentation is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Contributing
