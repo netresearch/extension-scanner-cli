@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: Lufox Digital GmbH
+name: PR Quality Gates
+
+# Separate from checks.yml, because the auto-approval skips drafts and has to
+# run when the draft is lifted, while the scans of the commit do not.
+# `ready_for_review` is not among the default types.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  pr-quality:
+    uses: lufox-digital/.github/.github/workflows/pr-quality.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
