@@ -5,29 +5,12 @@ name: Checks
 on:
   push:
     branches: [main, master]
-  # `ready_for_review` is NOT in the default type set (opened, synchronize,
-  # reopened), and without it a pull request opened as a draft never gets its
-  # auto-approval: `pr-quality`'s auto-approve job is gated on
-  # `github.event.pull_request.draft == false`, so it skips while the PR is a
-  # draft and nothing re-runs it when the draft is lifted. The PR then sits at
-  # `reviewDecision: REVIEW_REQUIRED` with nothing red, and the merge tooling
-  # reports the Copilot review quota — true, and not the cause.
-  #
-  # The Go templates already carry this type set in their own pr-quality.yml;
-  # this template folded that job into `checks.yml` and lost it on the way.
-  #
-  # The scan jobs deliberately run on `ready_for_review` too; do not skip them
-  # there. This run posts its own `All security checks` check-run on the head
-  # SHA, and the gate passes skipped jobs. With the scans skipped, that
-  # check-run went green without one scan having run in it — while the run
-  # that did scan this SHA could still be in progress (its gate check-run only
-  # appears once every job it needs has finished) or could have failed. The
-  # required context must never be satisfied by a run that scanned nothing.
-  # Skipped callers also post bare-named check-runs (`betterleaks`, `zizmor`)
-  # that collide with the code-scanning contexts of the same name, and a
-  # skipped job counts as passed.
+  # The default types, so without `ready_for_review`: lifting a draft changes no
+  # code, and the runs for the head commit have scanned it. The auto-approval,
+  # which has to wait for that event, is in pr-quality.yml. Do not add the event
+  # here with the scans skipped: the gate passes skipped jobs, so that run would
+  # post a green `All security checks` without a scan.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
   schedule:
     - cron: '0 6 * * 1'
@@ -67,6 +50,9 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    with:
+      # php-checks runs it.
+      skip-composer-audit: true
 
   betterleaks:
     uses: lufox-digital/.github/.github/workflows/betterleaks.yml@main
@@ -80,13 +66,9 @@ jobs:
       contents: read
       security-events: write
 
-  fuzz:
-    uses: lufox-digital/typo3-ci-workflows/.github/workflows/fuzz.yml@main
-    permissions:
-      contents: read
-
-  license-check:
-    uses: lufox-digital/typo3-ci-workflows/.github/workflows/license-check.yml@main
+  # Composer audit, license check and fuzz tests, in one job.
+  php-checks:
+    uses: lufox-digital/typo3-ci-workflows/.github/workflows/php-checks.yml@main
     permissions:
       contents: read
 
@@ -121,17 +103,10 @@ jobs:
       contents: read
       pull-requests: write
 
-  pr-quality:
-    if: github.event_name == 'pull_request'
-    uses: lufox-digital/.github/.github/workflows/pr-quality.yml@main
-    permissions:
-      contents: read
-      pull-requests: write
-
   # Cancels the Checks runs of earlier head commits of this pull request, so
   # superseded scans stop consuming runners. It acts only when this run's head
   # commit is the pull request's head right now, and it never cancels a run for
-  # that commit: runs for the same head SHA (ready_for_review, reopened,
+  # that commit: runs for the same head SHA (reopened,
   # re-runs) all finish and report. A run whose head has moved on cancels
   # nothing; the run for the new head cancels it. Only runs created before this
   # one are candidates: a push that lands between the head read and the
@@ -215,13 +190,12 @@ jobs:
   # One stable check name for this workflow, so a branch ruleset has something
   # it can require on EVERY event.
   #
-  # Requiring the individual job checks breaks a merge queue. Two of the jobs
-  # above are pull-request-only by nature — `dependency-review` compares the
-  # dependency delta of a pull request, `pr-quality` inspects its title, body
-  # and author — and a `uses:` job whose `if:` is false is skipped WITHOUT
-  # materialising the called workflow's job names, so `dependency-review /
-  # Dependency Review` and `pr-quality / Quality Gate` simply never appear on a
-  # merge_group ref. A ruleset requiring them holds every queue entry until
+  # Requiring the individual job checks breaks a merge queue. The job
+  # `dependency-review` is pull-request-only by nature, because it compares the
+  # dependency delta of a pull request, and a `uses:` job whose `if:` is false
+  # is skipped WITHOUT materialising the called workflow's job names, so
+  # `dependency-review / Dependency Review` simply never appears on a
+  # merge_group ref. A ruleset requiring it holds every queue entry until
   # `check_response_timeout_minutes` expires and then dequeues it. Measured
   # 2026-08-05 on netresearch/t3x-nr-llm: a pull request sat in the queue past
   # the 60-minute timeout waiting for contexts that cannot arrive.
@@ -242,12 +216,10 @@ jobs:
       - security
       - betterleaks
       - zizmor
-      - fuzz
-      - license-check
+      - php-checks
       - codeql
       - scorecard
       - dependency-review
-      - pr-quality
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
